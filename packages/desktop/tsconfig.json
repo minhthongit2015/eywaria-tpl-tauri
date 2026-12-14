@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "vite.config.ts", "scripts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    // Cargo's territory, and none of it is TypeScript. Excluded rather than
+    // simply unlisted because `target/` grows to tens of thousands of files
+    // and an editor's language service walks anything not ruled out - which is
+    // the difference between a project that opens instantly and one that
+    // stalls for a minute after every rebuild. `capabilities/*.json` and
+    // `tauri.conf.json` are also here, and `resolveJsonModule` would happily
+    // pull them into the program.
+    "src-tauri"
+  ]
+}

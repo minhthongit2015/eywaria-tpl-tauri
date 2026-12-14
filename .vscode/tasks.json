@@ -1,0 +1,358 @@
+{
+  // Every task runs a script the ROOT package.json already defines, so a task
+  // can never become a second, drifting definition of how the project runs.
+  // Never `pnpm --filter @scope/pkg ...` here: the scaffolder rewrites the
+  // package scope when a project is generated, and a filter written into this
+  // file would name a package that no longer exists. The root scripts are the
+  // stable surface; they own the filtering.
+  //
+  // Every background task carries a background problem matcher. Without one,
+  // VS Code never learns the task became ready and any `dependsOn` chain or
+  // `preLaunchTask` wait hangs forever.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Dev: start",
+      "type": "shell",
+      "command": "pnpm dev",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "dev"
+      },
+      "problemMatcher": {
+        "owner": "vite",
+        "fileLocation": ["relative", "${workspaceFolder}/packages/web"],
+        "pattern": {
+          "regexp": "^(.*\\.tsx?)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(TS\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE v",
+          "endsPattern": "ready in \\d+"
+        }
+      },
+      "detail": "Browser delivery with hot reload, on port 4390. Needs no Rust toolchain",
+      "isBackground": true,
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "icon": {
+        "id": "browser",
+        "color": "terminal.ansiGreen"
+      }
+    },
+    {
+      // The endsPattern deliberately watches for cargo finishing and the binary
+      // being launched, NOT for the dev server on 4391 being ready. `tauri dev`
+      // starts that server first and only then compiles the Rust crate, so a
+      // "ready in" match would report this task started minutes before there is
+      // a window to look at, and anything chained behind it would run too early.
+      "label": "Dev: start desktop shell",
+      "type": "shell",
+      "command": "pnpm dev:desktop",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "dev"
+      },
+      "problemMatcher": {
+        "owner": "tauri",
+        "fileLocation": ["relative", "${workspaceFolder}/packages/desktop"],
+        "pattern": {
+          "regexp": "^\\s*(error|warning)(?:\\[(\\S+)\\])?:\\s+(.*)$",
+          "severity": 1,
+          "code": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Running BeforeDevCommand|VITE v|Compiling",
+          "endsPattern": "Running `target|Finished .* target\\(s\\) in"
+        }
+      },
+      "detail": "Tauri shell over the desktop dev server on 4391. SLOW the first time: cargo compiles the Rust crate before the window appears - minutes on a cold cache. The window opening is the endpoint, not the terminal going quiet. Requires rustup and the MSVC C++ build tools",
+      "isBackground": true,
+      "group": "build",
+      "icon": {
+        "id": "device-desktop",
+        "color": "terminal.ansiGreen"
+      }
+    },
+    {
+      "label": "Build: production",
+      "type": "shell",
+      "command": "pnpm build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": ["$tsc"],
+      "detail": "Every package, browser delivery and desktop installer alike - so it needs the Rust toolchain",
+      "group": "build",
+      "icon": {
+        "id": "package",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "Build: web delivery",
+      "type": "shell",
+      "command": "pnpm build:web",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": ["$tsc"],
+      "detail": "The browser bundle on its own. The one build that works on a machine with no Rust toolchain",
+      "group": "build",
+      "icon": {
+        "id": "browser",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "Build: desktop installer",
+      "type": "shell",
+      "command": "pnpm build:desktop",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": ["$tsc"],
+      "detail": "Compiles the Rust crate in release mode and packages the installer. Requires rustup plus the MSVC C++ build tools on Windows (Xcode command line tools on macOS, webkit2gtk and libssl dev packages on Linux) - a fresh machine has none of them. Slower than the debug build the dev task produces",
+      "group": "build",
+      "icon": {
+        "id": "desktop-download",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "Preview: production build",
+      "type": "shell",
+      "command": "pnpm preview",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "prod"
+      },
+      "problemMatcher": {
+        "owner": "preview",
+        "pattern": {
+          "regexp": "^\\s*(error|Error):\\s+(.*)$",
+          "severity": 1,
+          "message": 2
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:|preview|ready"
+        }
+      },
+      "detail": "Serves the built browser bundle the way a deployment does. Run \"Build: web delivery\" first - preview serves what is on disk",
+      "isBackground": true,
+      "group": "build",
+      "icon": {
+        "id": "play-circle",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "Desktop: generate icons",
+      "type": "shell",
+      "command": "pnpm desktop:icons",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "detail": "Regenerates every platform icon size into packages/desktop/src-tauri/icons from the single source image. Run it after the brand mark changes, never by hand-editing the generated files",
+      "icon": {
+        "id": "file-media",
+        "color": "terminal.ansiMagenta"
+      }
+    },
+    {
+      "label": "Desktop: environment info",
+      "type": "shell",
+      "command": "pnpm desktop:info",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "detail": "Reports what the local Tauri toolchain has and is missing - rustup, cargo, the webview runtime. The first thing to run when a desktop build fails on a new machine",
+      "icon": {
+        "id": "info",
+        "color": "terminal.ansiMagenta"
+      }
+    },
+    {
+      "label": "Test: run",
+      "type": "shell",
+      "command": "pnpm test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "icon": {
+        "id": "beaker",
+        "color": "terminal.ansiCyan"
+      }
+    },
+    {
+      "label": "Check: typecheck",
+      "type": "shell",
+      "command": "pnpm typecheck",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": ["$tsc"],
+      "group": "test",
+      "icon": {
+        "id": "check-all",
+        "color": "terminal.ansiBlue"
+      }
+    },
+    {
+      "label": "Check: lint",
+      "type": "shell",
+      "command": "pnpm lint",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": ["$eslint-stylish"],
+      "group": "test",
+      "icon": {
+        "id": "law",
+        "color": "terminal.ansiBlue"
+      }
+    },
+    {
+      "label": "Check: formatting",
+      "type": "shell",
+      "command": "pnpm format:check",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "group": "test",
+      "icon": {
+        "id": "symbol-color",
+        "color": "terminal.ansiBlue"
+      }
+    },
+    {
+      // Sequence, not parallel: four tools writing to one terminal interleave
+      // their output and the first failure becomes hard to find.
+      "label": "Check: everything",
+      "detail": "The set to run before committing. TypeScript only - the Rust crate is checked by building the desktop delivery",
+      "dependsOn": ["Check: typecheck", "Check: lint", "Check: formatting", "Test: run"],
+      "dependsOrder": "sequence",
+      "group": "test",
+      "icon": {
+        "id": "checklist",
+        "color": "terminal.ansiGreen"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Fix: lint and formatting",
+      "type": "shell",
+      "command": "pnpm lint:fix && pnpm format",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "detail": "Lint fixes first, then formatting - so Prettier has the last word on the code ESLint rewrote",
+      "icon": {
+        "id": "wand",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "Install: dependencies",
+      "type": "shell",
+      "command": "pnpm install",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": [],
+      "detail": "JavaScript dependencies only. Rust crates are fetched by cargo on the first desktop build",
+      "icon": {
+        "id": "cloud-download",
+        "color": "terminal.ansiWhite"
+      }
+    }
+  ]
+}

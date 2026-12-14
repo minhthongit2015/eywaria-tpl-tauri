@@ -1,0 +1,18 @@
+{
+  // What this project's toolchain needs. Personal preferences belong in a user
+  // profile, not in a file every contributor is prompted to install from.
+  "recommendations": [
+    // The lint rules this repo enforces, reported in the editor.
+    "dbaeumer.vscode-eslint",
+    // The formatter `pnpm format` runs, so saving matches the committed style.
+    "esbenp.prettier-vscode",
+    // Runs and debugs the Vitest suite from the test explorer.
+    "vitest.explorer",
+    // The Rust language server for packages/desktop/src-tauri - without it the
+    // crate is plain text and every Rust error waits for a cargo build.
+    "rust-lang.rust-analyzer",
+    // Tauri config schema, command completion, and the debug tooling for the
+    // shell that rust-analyzer alone does not cover.
+    "tauri-apps.tauri-vscode"
+  ]
+}

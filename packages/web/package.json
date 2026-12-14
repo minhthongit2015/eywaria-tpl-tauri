@@ -1,0 +1,27 @@
+{
+  "name": "@eywaria-tpl-tauri/web",
+  "version": "1.0.0",
+  "description": "Browser delivery - the host document, the Vite build, and the browser host",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "eywarian-vite-dev",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@eywaria-tpl-tauri/app": "workspace:*",
+    "solid-js": "1.9.15"
+  },
+  "devDependencies": {
+    "@eywaria-libs/eywarian-vite": "workspace:*",
+    "@eywaria-libs/icons": "workspace:*",
+    "@eywaria-libs/ui-library": "workspace:*",
+    "@eywaria-libs/ui-prebuilt": "workspace:*",
+    "@types/node": "22.15.21",
+    "typescript": "6.0.3",
+    "vite": "8.0.14",
+    "vite-plugin-solid": "2.11.0"
+  }
+}

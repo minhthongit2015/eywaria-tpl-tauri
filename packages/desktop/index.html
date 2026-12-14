@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      No `<meta name="viewport">`. A desktop webview - WebView2, WKWebView,
+      WebKitGTK in a window - has no visual viewport to configure and ignores
+      the tag; the browser delivery beside this one carries it, because a
+      browser does not.
+
+      No inline `<script>` anywhere in this file, and none may be added. The
+      shell serves this document under `script-src 'self'` (see
+      `security.csp` in src-tauri/tauri.conf.json), which blocks inline script
+      with a console error and a blank window. Anything that has to run at
+      startup belongs in src/main.tsx, which is a module and is served from
+      self.
+    -->
+    <title>eywaria-tpl-tauri</title>
+    <style>
+      /*
+        The rules a desktop webview needs and a browser page does not.
+
+        They stay in the document rather than in a stylesheet because they must
+        apply on the very first paint: one frame of a rubber-banding,
+        text-selectable window is the clearest possible signal that an app is a
+        web page in a shell.
+      */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        /* Stops the whole document rubber-banding. macOS bounces a scroll past
+           the end of any scrollable region, including one that does not
+           scroll, and a window that wobbles when you flick at it does not read
+           as an application. Scrolling belongs to the content region, which
+           the app frame owns. */
+        overscroll-behavior: none;
+      }
+
+      body {
+        /* A window title bar is not text, and neither is a toolbar. Dragging
+           across an application's chrome and highlighting half of it is the
+           web showing through. Restored for real text below. */
+        -webkit-user-select: none;
+        user-select: none;
+        /* The webview's own drag-to-search / drag-image behaviour, which in a
+           desktop app only ever produces a ghost image of a button. */
+        -webkit-user-drag: none;
+        /* Desktop-shaped default. A window whose every surface shows a text
+           caret feels like a document. */
+        cursor: default;
+      }
+
+      #app {
+        /*
+          Exactly one viewport tall, and the scroller.
+
+          `height` rather than `min-height`: layouts inside resolve their own
+          percentage heights against this one, and a split view asking for
+          `height: 100%` gets nothing from a parent that only declares a
+          minimum.
+
+          `auto` rather than `hidden`, which is the rule this replaced. The
+          frame this template ships is ResponsiveAppLayout - a sticky
+          navigation column beside a content column with `min-height: 100dvh`
+          - so it grows past the window and expects an ancestor to scroll.
+          Clipping here left every screen taller than the window unreachable,
+          with no scrollbar anywhere. `auto` shows one only when the content
+          actually overflows, so the "second scrollbar behind the shell" the
+          old rule was avoiding still cannot appear: a layout that sizes itself
+          to exactly 100dvh, as the docs and split frames do, fits and scrolls
+          internally as before.
+        */
+        height: 100%;
+        overflow: auto;
+        box-sizing: border-box;
+      }
+
+      /* Text is the one place selection must keep working. */
+      input,
+      textarea,
+      [contenteditable='true'],
+      [data-selectable] {
+        -webkit-user-select: text;
+        user-select: text;
+        cursor: auto;
+      }
+
+      /*
+        Dragging the window by its own chrome.
+
+        The window keeps its native decorations (`decorations: true` in
+        tauri.conf.json), so the title bar already drags it and nothing here
+        needs to. Set `decorations: false` and this is the rule that makes a
+        custom header behave like a title bar: put `data-tauri-drag-region` on
+        the header element, and put nothing interactive inside it - a button
+        under a drag region receives no clicks. Note that this is Tauri's
+        attribute, not Electron's `-webkit-app-region: drag`, which does
+        nothing here.
+      */
+      [data-tauri-drag-region] {
+        -webkit-user-select: none;
+        user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

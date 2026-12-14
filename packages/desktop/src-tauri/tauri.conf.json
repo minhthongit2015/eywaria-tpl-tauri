@@ -1,0 +1,54 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "productName": "eywaria-tpl-tauri",
+  "mainBinaryName": "eywaria-tpl-tauri",
+  "version": "1.0.0",
+  "identifier": "com.eywaria.eywaria-tpl-tauri",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
+    "devUrl": "http://localhost:4391",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "eywaria-tpl-tauri",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 560,
+        "resizable": true,
+        "maximizable": true,
+        "fullscreen": false,
+        "center": true,
+        "decorations": true,
+        "visible": false,
+        "backgroundColor": "#0b1020",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self' http://localhost:4391; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:4391; style-src 'self' 'unsafe-inline' http://localhost:4391; img-src 'self' asset: data: blob: http://localhost:4391; font-src 'self' data: http://localhost:4391; connect-src 'self' ipc: http://ipc.localhost http://localhost:4391 ws://localhost:4391 https: wss:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "An Eywarian desktop application",
+    "longDescription": "An Eywarian desktop application built on Tauri v2.",
+    "publisher": "Eywaria",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {}
+}

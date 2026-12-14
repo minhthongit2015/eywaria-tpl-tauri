@@ -1,0 +1,34 @@
+{
+  "name": "@eywaria-tpl-tauri/desktop",
+  "version": "1.0.0",
+  "description": "Tauri delivery - the Rust shell, the native project, the webview build, and the Tauri host adapter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "eywarian-vite-dev",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "icons": "tauri icon",
+    "info": "tauri info"
+  },
+  "dependencies": {
+    "@eywaria-tpl-tauri/app": "workspace:*",
+    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/plugin-dialog": "2.7.3",
+    "@tauri-apps/plugin-os": "2.3.2",
+    "solid-js": "1.9.15"
+  },
+  "devDependencies": {
+    "@eywaria-libs/eywarian-vite": "workspace:*",
+    "@eywaria-libs/icons": "workspace:*",
+    "@eywaria-libs/ui-library": "workspace:*",
+    "@eywaria-libs/ui-prebuilt": "workspace:*",
+    "@tauri-apps/cli": "2.11.4",
+    "@types/node": "22.15.21",
+    "typescript": "6.0.3",
+    "vite": "8.0.14",
+    "vite-plugin-solid": "2.11.0"
+  }
+}

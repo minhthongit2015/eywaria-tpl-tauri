@@ -1,0 +1,29 @@
+# The toolchain every contributor and every CI runner builds this shell with.
+#
+# Pinned rather than `stable`, so that the person who upgrades their toolchain is
+# not the first to discover a dependency needs a newer rustc, on a branch that
+# has nothing to do with it. Pinning moves that discovery into a one-line commit
+# that says so.
+#
+# NOT the MSRV. `rust-version` in Cargo.toml is 1.77.2 because that is the floor
+# Tauri itself imposes on consumers of this crate; building WITH 1.77.2 fails,
+# and it fails a long way from the cause. Verified here: cargo 1.77.2 downloads
+# the dependency graph and then dies on `time-core`, a transitive crate that has
+# since adopted edition 2024, with "feature `edition2024` is required" -- a
+# message about a crate nobody named, from a version nobody chose. An MSRV is a
+# promise about the oldest compiler that can consume this crate, not an
+# instruction about which one to run.
+#
+# Raise this whenever the graph needs it. Raise `rust-version` only when this
+# crate's own source needs it -- they move for different reasons and are not
+# meant to match.
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
+
+# No `targets` list. rustup installs every target named here on first use, for
+# everyone, on every platform - so listing the macOS pair to make a universal
+# build convenient costs each Windows and Linux contributor a download they
+# will never link against. Add the target where the cross-build happens
+# (`rustup target add aarch64-apple-darwin`), not here.

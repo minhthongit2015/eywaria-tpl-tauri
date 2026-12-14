@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      The browser delivery's document, and deliberately not a copy of the
+      desktop one.
+
+      What is missing here is missing on purpose. The desktop document
+      suppresses text selection, the context menu's habitat, rubber-banding
+      and the text cursor, because those are the web showing through a
+      window frame. In a browser tab they are not showing through anything -
+      they are the behaviour a reader brought with them, and taking them away
+      makes an ordinary page feel broken.
+
+      What is here and not there: the viewport tag, which a browser honours
+      and a desktop webview ignores.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>eywaria-tpl-tauri</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+
+      #app {
+        /*
+          Exactly one viewport tall, and the scroller. The same rule as the
+          desktop delivery, and it has to stay the same rule: the frame is the
+          same frame, so this is the one layout decision the two documents
+          cannot disagree on.
+
+          `auto` rather than `hidden`, which is what this replaced.
+          ResponsiveAppLayout - the frame `createAppComposite` builds by
+          default - is a sticky navigation column beside a content column with
+          `min-height: 100dvh`. It grows past the window, so clipping here made
+          every screen taller than the window unreachable. A frame that instead
+          sizes itself to exactly 100dvh fits inside this box and keeps
+          scrolling internally, so no second scrollbar appears either way.
+        */
+        height: 100%;
+        overflow: auto;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

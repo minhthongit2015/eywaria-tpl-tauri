@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No "vite/client": this package never reads `import.meta.env`. It is a
+    // library with no bundler of its own, and the two delivery packages that do
+    // have one must stay free to choose it.
+    "types": ["node"],
+    "rootDir": "src"
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}

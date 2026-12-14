@@ -1,0 +1,78 @@
+[package]
+name = "eywaria-tpl-tauri"
+version = "1.0.0"
+description = "The desktop shell - the Tauri window, the plugins, and the directory-scan command"
+authors = ["Eywaria"]
+edition = "2021"
+# The oldest Rust that can build Tauri 2.11. Pinned here as well as in
+# rust-toolchain.toml so that a contributor with an older global toolchain gets
+# `package requires rustc 1.77.2` rather than a wall of trait-resolution errors
+# from inside a dependency.
+rust-version = "1.77.2"
+
+# `_lib` suffix is required, not stylistic: on Windows a library target sharing
+# its name with the binary target produces two `app.pdb` files in the same
+# directory and the linker fails. The name is deliberately generic rather than
+# derived from the package name, because this template is copied under a new
+# name and a name embedded here would survive that copy as a lie.
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+# `@tauri-apps/api` in packages/desktop/package.json must stay on the same
+# minor as this crate. The CLI (>= 2.8.0) halts `tauri build` on a mismatch,
+# because the JS side calls IPC entry points the Rust side may not have.
+tauri = { version = "2.11.5", features = [] }
+tauri-plugin-dialog = "2.7.3"
+# Read only. It is what answers `osName`/`osVersion` in the host port's
+# `ShellRuntime`; the alternative was to guess the platform from the webview's
+# user-agent string, which is a browser's answer to a question a desktop app
+# can actually ask the operating system.
+tauri-plugin-os = "2.3.2"
+
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+# The walker. Chosen over a hand-rolled recursion because it already handles
+# the two things a hand-rolled one gets wrong: it does not recurse on the call
+# stack (so a deep tree cannot blow it), and it exposes `same_file_system` and
+# `follow_root_links`, which are what keep a scan inside the directory the
+# reader actually picked.
+walkdir = "2.5.0"
+
+# Canonicalises without the `\\?\` verbatim prefix that `std::fs::canonicalize`
+# adds on Windows. The prefix is correct and unusable: it is what the reader
+# sees in the UI, and it is what several other programs reject when handed the
+# path back.
+dunce = "1.0.5"
+
+[target.'cfg(windows)'.dependencies]
+# One constant - FILE_ATTRIBUTE_REPARSE_POINT. Worth the dependency over a
+# literal `0x400` because the check it guards is subtle enough already; see
+# `is_reparse_point` in src/scan.rs.
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+# `panic = "abort"` is deliberately absent, and the stock Tauri template has it.
+#
+# This app runs a filesystem walk on a blocking worker. With `abort`, a panic
+# anywhere in that worker - a slice index, an arithmetic overflow in a debug
+# build, a dependency's own `unwrap` on a path the reader happened to pick -
+# takes down the whole process and the reader loses their window with no
+# message. With unwinding, the panic is confined to the worker, `JoinHandle`
+# reports it, and the command returns `ScanError::WorkerLost` with the panic
+# text in it.
+#
+# The walker in src/scan.rs is also written to be panic-free (saturating
+# arithmetic, no unwrap on anything derived from the filesystem, poisoned
+# mutexes recovered rather than unwrapped). Both, not either: the profile is
+# what makes an unforeseen panic survivable, and the code is what makes it
+# unlikely. The cost of dropping `abort` is a slightly larger binary.

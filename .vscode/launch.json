@@ -1,0 +1,119 @@
+{
+  // Debugging goes through the ROOT package scripts rather than around them: a
+  // launch config that spells out its own runtime invocation is a second
+  // definition of how this app starts, and it is the one nobody updates. The
+  // same reason forbids `--filter @scope/pkg` here - the scaffolder rewrites
+  // the package scope when a project is generated.
+  //
+  // These configs debug the TypeScript side. The Rust crate under
+  // packages/desktop/src-tauri is debugged with a native debugger (CodeLLDB, or
+  // the C++ extension's cppvsdbg on Windows) attached to the binary that
+  // "Dev: start desktop shell" builds - not from here.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Browser: debug on the dev server",
+      "type": "chrome",
+      "request": "launch",
+      // Must match `server.port` in packages/web/vite.config.ts, which is the
+      // browser delivery's block entry in the container port registry.
+      "url": "http://localhost:4390",
+      "webRoot": "${workspaceFolder}/packages/web",
+      "preLaunchTask": "Dev: start",
+      "sourceMapPathOverrides": {
+        "/@fs/*": "*",
+        "webpack:///./*": "${webRoot}/*"
+      },
+      "presentation": {
+        "group": "1-run",
+        "order": 1
+      }
+    },
+    {
+      "name": "Desktop UI: debug in a browser",
+      "detail": "The code the Tauri window loads, opened in Chrome instead - full breakpoints and DOM tools, with no Rust compile in the way. Anything that calls a Tauri command will fail here; that part needs the real shell",
+      "type": "chrome",
+      "request": "launch",
+      // The desktop delivery's own dev server, port 4391 in the registry - the
+      // one the Tauri webview points at, served here to an ordinary browser.
+      "url": "http://localhost:4391",
+      "webRoot": "${workspaceFolder}/packages/desktop",
+      "preLaunchTask": "Dev: start desktop shell",
+      "sourceMapPathOverrides": {
+        "/@fs/*": "*",
+        "webpack:///./*": "${webRoot}/*"
+      },
+      "presentation": {
+        "group": "1-run",
+        "order": 2
+      }
+    },
+    {
+      "name": "Desktop shell: run with the JavaScript debugger",
+      "detail": "Breakpoints in the Vite and Tauri CLI processes, not in the webview or the Rust crate. First run compiles the crate before the window appears - minutes on a cold cargo cache",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["run", "dev:desktop"],
+      "cwd": "${workspaceFolder}",
+      // The Tauri CLI spawns Vite and cargo as children; without this the
+      // debugger attaches to the pnpm wrapper and nothing ever breaks.
+      "autoAttachChildProcesses": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"],
+      "presentation": {
+        "group": "1-run",
+        "order": 3
+      }
+    },
+    {
+      "name": "Attach to running process",
+      "detail": "For a Node process started outside the debugger with --inspect",
+      "type": "node",
+      "request": "attach",
+      // This template's inspector port in the container registry. Hard-coded
+      // rather than left at Node's default 9229, which a dozen packages in this
+      // container would otherwise all claim at once.
+      "port": 4392,
+      "restart": true,
+      "skipFiles": ["<node_internals>/**"],
+      "presentation": {
+        "group": "1-run",
+        "order": 4
+      }
+    },
+    {
+      "name": "Tests: current file (debug)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "pnpm",
+      // `--no-file-parallelism`: worker threads make breakpoints unreliable.
+      "runtimeArgs": ["exec", "vitest", "run", "--no-file-parallelism", "${relativeFile}"],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "presentation": {
+        "group": "2-tests",
+        "order": 1
+      }
+    },
+    {
+      "name": "Tests: whole suite (debug)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["exec", "vitest", "run", "--no-file-parallelism"],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "presentation": {
+        "group": "2-tests",
+        "order": 2
+      }
+    }
+  ]
+}

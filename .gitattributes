@@ -1,0 +1,37 @@
+# Check every text file out with LF, on every platform.
+#
+# Without this, a clone on a Windows machine with the common `core.autocrlf=true`
+# gets CRLF working copies, and `pnpm format:check` — a documented gate in this
+# project's README — fails on files nobody edited, because Prettier's
+# `endOfLine` has defaulted to `lf` since Prettier 2. The failure names a
+# formatting problem, so the first instinct is `pnpm format`, which rewrites
+# every file and produces a diff of pure line endings.
+#
+# `text=auto` still normalises to LF in the repository; `eol=lf` is what stops
+# the conversion on checkout.
+* text=auto eol=lf
+
+# Binary assets must never be normalised: a single byte changed in an icon or a
+# compiled artifact corrupts it.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.icns binary
+*.exe binary
+*.dll binary
+*.msi binary
+
+# Rust sources, manifests, and the lockfile are text. Cargo.lock is tracked on
+# purpose — this crate builds a shipped binary, and an unlocked dependency graph
+# means the build a user installs is not the build that was tested.
+*.rs text eol=lf
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf

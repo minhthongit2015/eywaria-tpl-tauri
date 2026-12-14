@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "package": "packages/app",
+      "disposition": "optional",
+      "basis": "local-only",
+      "reason": "Every page of this template works with no account and no server, in the desktop window and in a browser tab, so the account entry is a link in the header and never a gate: the shared account pages, several accounts at once and the account menu are mounted for both deliveries, and none of them waits for the server. The desktop window's own origin (tauri://localhost, http://tauri.localhost) is never accepted as a mail-link return origin (only https or loopback http are), so the mail-link pages return to the browser delivery's origin and the window is where a person signs in with a password.",
+      "resumptionStore": "unsupplied-secure-store",
+      "resumptionReason": "The Tauri webview is cross-site to the server and loses the session cookie, so the app passes the shell's own store (secureStoreOfShell, which should sit over the OS keychain). The template declares no keyring or Stronghold plugin: it needs its native side registered, which the template check does not build. Until the shell supplies it the seam throws NoSecureStoreSuppliedError and nothing is kept, so a relaunch asks for the password as before."
+    }
+  ]
+}

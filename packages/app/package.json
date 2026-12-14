@@ -1,0 +1,38 @@
+{
+  "name": "@eywaria-tpl-tauri/app",
+  "version": "1.0.0",
+  "description": "The product surface - the host port, routes, pages, and the application frame - renderer-independent and consumed by every delivery package",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@eywaria-libs/common-utils": "workspace:*",
+    "@eywaria-libs/icons": "workspace:*",
+    "@eywaria-libs/time-utils": "workspace:*",
+    "@eywaria-libs/ui-integrations": "workspace:*",
+    "@eywaria-libs/ui-library": "workspace:*",
+    "@eywaria-libs/ui-prebuilt": "workspace:*",
+    "@eywaria/eywaria-client-solidjs": "workspace:*",
+    "@solidjs/router": "1.0.0",
+    "@eywaria-tpl-tauri/client": "workspace:*",
+    "@eywaria-tpl-tauri/core": "workspace:*",
+    "@eywaria-tpl-tauri/eywarian": "workspace:*",
+    "solid-js": "1.9.15"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.21",
+    "typescript": "6.0.3"
+  }
+}

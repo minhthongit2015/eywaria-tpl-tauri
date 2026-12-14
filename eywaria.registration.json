@@ -1,0 +1,47 @@
+{
+  "$schema": "../../eywaria/packages/system/cli/registry-cli/schema/eywaria.registration.schema.json",
+  "schemaVersion": 1,
+  "eywarians": [
+    {
+      "eywarianId": "eywaria-tpl-tauri",
+      "displayName": "Tauri app",
+      "kind": "app",
+      "definitions": ["packages/eywarian/src"],
+      "users": "owner-reach",
+      "origins": [
+        "http://localhost:4390",
+        "http://127.0.0.1:4390",
+        "http://localhost:4391",
+        "http://127.0.0.1:4391",
+        "http://tauri.localhost",
+        "tauri://localhost"
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "id": "eywaria-tpl-tauri-web",
+      "name": "Tauri app web",
+      "kind": "web-app",
+      "path": "packages/web",
+      "eywarian": "eywaria-tpl-tauri",
+      "channels": ["web-cdn"],
+      "build": {
+        "command": "pnpm build",
+        "output": "dist"
+      }
+    },
+    {
+      "id": "eywaria-tpl-tauri-desktop",
+      "name": "Tauri app desktop",
+      "kind": "desktop-app",
+      "path": "packages/desktop",
+      "eywarian": "eywaria-tpl-tauri",
+      "channels": ["installable-build"],
+      "build": {
+        "command": "pnpm tauri build",
+        "output": "src-tauri/target/release/bundle"
+      }
+    }
+  ]
+}

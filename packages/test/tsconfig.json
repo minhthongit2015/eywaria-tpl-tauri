@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  // `vitest.config.ts` is listed, and `rootDir` is therefore absent, because the
+  // workspace ESLint config's `projectService` refuses to fall back to a default
+  // project for a file no package tsconfig claims -- and a `rootDir` of `src`
+  // would reject this file for sitting outside it. The sibling packages have no
+  // config file at their root and keep `rootDir`.
+  "include": ["src", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}
