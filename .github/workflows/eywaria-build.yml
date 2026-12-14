@@ -60,6 +60,7 @@ jobs:
       platforms: ${{ steps.read.outputs.platforms }}
       steam: ${{ steps.read.outputs.steam }}
       android_signing: ${{ steps.read.outputs.android_signing }}
+      apps_script_push: ${{ steps.read.outputs.apps_script_push }}
     steps:
       - id: read
         name: Read what was asked for
@@ -79,6 +80,7 @@ jobs:
             exit 1
           fi
           steam=false
+          apps_script_push=true
           wanted=
           IFS=', ' read -ra asked <<< "$ASKED"
           for each in "${asked[@]}"; do
@@ -101,6 +103,7 @@ jobs:
             echo "platforms=$platforms"
             echo "steam=$steam"
             echo "android_signing=$HAS_ANDROID_SIGNING"
+            echo "apps_script_push=$apps_script_push"
           } >> "$GITHUB_OUTPUT"
 
   windows:
@@ -135,9 +138,12 @@ jobs:
           git config --global core.longpaths true
           git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
           node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      # On Windows the standalone pnpm is an executable (pnpm.exe), which a script's execFileSync("pnpm") finds; the
+      # npm-installed one is pnpm.cmd, which only a shell finds (spawnSync pnpm ENOENT in drop-absent-links, run 49276373695).
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: container/package.json
+          standalone: ${{ runner.os == 'Windows' }}
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -264,9 +270,12 @@ jobs:
           git config --global core.longpaths true
           git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
           node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      # On Windows the standalone pnpm is an executable (pnpm.exe), which a script's execFileSync("pnpm") finds; the
+      # npm-installed one is pnpm.cmd, which only a shell finds (spawnSync pnpm ENOENT in drop-absent-links, run 49276373695).
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: container/package.json
+          standalone: ${{ runner.os == 'Windows' }}
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -407,9 +416,12 @@ jobs:
           git config --global core.longpaths true
           git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
           node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      # On Windows the standalone pnpm is an executable (pnpm.exe), which a script's execFileSync("pnpm") finds; the
+      # npm-installed one is pnpm.cmd, which only a shell finds (spawnSync pnpm ENOENT in drop-absent-links, run 49276373695).
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: container/package.json
+          standalone: ${{ runner.os == 'Windows' }}
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
