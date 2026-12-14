@@ -179,6 +179,17 @@ jobs:
           node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
           # The cache can bring back an installer of an earlier version.
           rm -rf src-tauri/target/release/bundle
+      - name: App icons
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        shell: bash
+        run: |
+          # The icons are the app's own artwork, made with tauri icon, and Tauri builds nothing without them. Until the
+          # repository has them, the build makes a plain one here and says so: the repository is left as it is.
+          if [ ! -f src-tauri/icons/icon.ico ]; then
+            echo "::warning::This app has no icons yet (src-tauri/icons), so it is built with a plain placeholder. Make them from your artwork with tauri icon and commit them."
+            node -e 'const zlib = require("node:zlib"); const fs = require("node:fs"); const size = 1024; const row = Buffer.alloc(1 + size * 4); for (let x = 0; x < size; x++) row.writeUInt32BE(0x4f6bedff, 1 + x * 4); const table = []; for (let k = 0; k < 256; k++) { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[k] = c >>> 0; } const crc = (bytes) => { let r = ~0; for (const v of bytes) r = table[(r ^ v) & 255] ^ (r >>> 8); return ~r >>> 0; }; const chunk = (type, data) => { const head = Buffer.alloc(4); head.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(body)); return Buffer.concat([head, body, tail]); }; const header = Buffer.alloc(13); header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6; fs.writeFileSync(process.argv[1], Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))), chunk("IEND", Buffer.alloc(0))]));' "$RUNNER_TEMP/eywaria-icon.png"
+            pnpm exec tauri icon "$RUNNER_TEMP/eywaria-icon.png"
+          fi
       - name: Build the installer
         working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
         run: npx tauri build --bundles nsis
@@ -297,6 +308,17 @@ jobs:
           node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
           # The cache can bring back an installer of an earlier version.
           rm -rf src-tauri/target/release/bundle
+      - name: App icons
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        shell: bash
+        run: |
+          # The icons are the app's own artwork, made with tauri icon, and Tauri builds nothing without them. Until the
+          # repository has them, the build makes a plain one here and says so: the repository is left as it is.
+          if [ ! -f src-tauri/icons/icon.ico ]; then
+            echo "::warning::This app has no icons yet (src-tauri/icons), so it is built with a plain placeholder. Make them from your artwork with tauri icon and commit them."
+            node -e 'const zlib = require("node:zlib"); const fs = require("node:fs"); const size = 1024; const row = Buffer.alloc(1 + size * 4); for (let x = 0; x < size; x++) row.writeUInt32BE(0x4f6bedff, 1 + x * 4); const table = []; for (let k = 0; k < 256; k++) { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[k] = c >>> 0; } const crc = (bytes) => { let r = ~0; for (const v of bytes) r = table[(r ^ v) & 255] ^ (r >>> 8); return ~r >>> 0; }; const chunk = (type, data) => { const head = Buffer.alloc(4); head.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(body)); return Buffer.concat([head, body, tail]); }; const header = Buffer.alloc(13); header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6; fs.writeFileSync(process.argv[1], Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))), chunk("IEND", Buffer.alloc(0))]));' "$RUNNER_TEMP/eywaria-icon.png"
+            pnpm exec tauri icon "$RUNNER_TEMP/eywaria-icon.png"
+          fi
       - name: Build the installer
         working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
         env:
@@ -433,6 +455,17 @@ jobs:
           node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
           # The cache can bring back an installer of an earlier version.
           rm -rf src-tauri/target/release/bundle
+      - name: App icons
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        shell: bash
+        run: |
+          # The icons are the app's own artwork, made with tauri icon, and Tauri builds nothing without them. Until the
+          # repository has them, the build makes a plain one here and says so: the repository is left as it is.
+          if [ ! -f src-tauri/icons/icon.ico ]; then
+            echo "::warning::This app has no icons yet (src-tauri/icons), so it is built with a plain placeholder. Make them from your artwork with tauri icon and commit them."
+            node -e 'const zlib = require("node:zlib"); const fs = require("node:fs"); const size = 1024; const row = Buffer.alloc(1 + size * 4); for (let x = 0; x < size; x++) row.writeUInt32BE(0x4f6bedff, 1 + x * 4); const table = []; for (let k = 0; k < 256; k++) { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[k] = c >>> 0; } const crc = (bytes) => { let r = ~0; for (const v of bytes) r = table[(r ^ v) & 255] ^ (r >>> 8); return ~r >>> 0; }; const chunk = (type, data) => { const head = Buffer.alloc(4); head.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(body)); return Buffer.concat([head, body, tail]); }; const header = Buffer.alloc(13); header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6; fs.writeFileSync(process.argv[1], Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))), chunk("IEND", Buffer.alloc(0))]));' "$RUNNER_TEMP/eywaria-icon.png"
+            pnpm exec tauri icon "$RUNNER_TEMP/eywaria-icon.png"
+          fi
       - name: Build the installer
         working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
         run: npx tauri build --bundles deb,appimage
