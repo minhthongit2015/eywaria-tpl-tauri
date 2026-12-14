@@ -1,0 +1,164 @@
+# Managed by Eywaria, which replaces this file. Edits here are lost.
+#
+# Uploads files the build workflow already made to Steam. It runs only when it is asked to.
+#
+# It signs in with two repository secrets:
+#   STEAM_USERNAME           the name of a Steam account made only for uploading builds
+#   STEAM_CONFIG_VDF_BASE64  the config.vdf steamcmd writes once that account has signed in, in base64
+name: Eywaria Steam upload
+run-name: Eywaria Steam upload ${{ inputs.version }} (${{ inputs.deployment }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: "The deployment this run belongs to"
+        required: true
+        type: string
+      version:
+        description: "The version being uploaded, like 1.4.0"
+        required: true
+        type: string
+      app_id:
+        description: "The Steam app ID"
+        required: true
+        type: string
+      depots:
+        description: "Each depot and the release file that fills it, like 1001=123456. Separate several with commas"
+        required: true
+        type: string
+      branch:
+        description: "The Steam branch to set live. Empty uploads the build and sets nothing live"
+        required: false
+        type: string
+      description:
+        description: "How Steamworks lists this build"
+        required: false
+        type: string
+
+defaults:
+  run:
+    shell: bash
+
+# Steam takes one build of an app at a time, and stopping one halfway leaves half a build.
+concurrency:
+  group: eywaria-steam-${{ inputs.app_id }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  upload:
+    name: Upload to Steam
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      # The files are in a draft release, and GitHub shows a draft only to those who may write.
+      contents: write
+    steps:
+      - name: Check the Steam account
+        env:
+          HAS_ACCOUNT: ${{ secrets.STEAM_USERNAME != '' && secrets.STEAM_CONFIG_VDF_BASE64 != '' }}
+        run: |
+          if [ "$HAS_ACCOUNT" != true ]; then
+            echo "::error::Add the repository secrets STEAM_USERNAME and STEAM_CONFIG_VDF_BASE64 first."
+            exit 1
+          fi
+      - name: Fetch the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          APP_ID: ${{ inputs.app_id }}
+          DEPOTS: ${{ inputs.depots }}
+          BRANCH: ${{ inputs.branch }}
+          DESCRIPTION: ${{ inputs.description }}
+        run: |
+          cat > prepare.mjs <<'SCRIPT'
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, writeFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GH_TOKEN } = process.env;
+          const { VERSION, APP_ID, DEPOTS, BRANCH, DESCRIPTION } = process.env;
+
+          const quoted = (text) => '"' + text.replace(/["\\\r\n]/g, ' ').trim() + '"';
+
+          if (!/^\d+$/.test(APP_ID)) throw new Error('The Steam app ID is a number.');
+          const depots = DEPOTS.split(',').map((pair) => /^\s*(\d+)=(\d+)\s*$/.exec(pair));
+          if (depots.includes(null)) throw new Error('Depots are written like 1001=123456.');
+
+          const written = [];
+          for (const [, depot, asset] of depots) {
+            const response = await fetch(
+              GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/releases/assets/' + asset,
+              { headers: { Accept: 'application/octet-stream', Authorization: 'Bearer ' + GH_TOKEN } },
+            );
+            if (!response.ok) throw new Error('GitHub answered ' + response.status + ' for the file of depot ' + depot);
+            mkdirSync('content/' + depot, { recursive: true });
+            writeFileSync('depot.zip', Buffer.from(await response.arrayBuffer()));
+            execFileSync('unzip', ['-q', '-o', 'depot.zip', '-d', 'content/' + depot], { stdio: 'inherit' });
+            written.push(
+              quoted(depot) + ' { "FileMapping" { "LocalPath" ' + quoted(depot + '/*') + ' "DepotPath" "." "recursive" "1" } }',
+            );
+          }
+
+          // Steam sets nothing live on its default branch from here, so asking for it would fail the upload.
+          const branch = BRANCH.trim();
+          const live = branch === '' || branch === 'default' ? '' : branch;
+          if (branch === 'default') {
+            console.log('::warning::Steam lets only a person set the default branch live. The build is uploaded, not live.');
+          }
+          mkdirSync('output', { recursive: true });
+          writeFileSync(
+            'app_build.vdf',
+            [
+              '"AppBuild"',
+              '{',
+              '"AppID" ' + quoted(APP_ID),
+              '"Desc" ' + quoted(DESCRIPTION.trim() || VERSION),
+              '"ContentRoot" ' + quoted(resolve('content')),
+              '"BuildOutput" ' + quoted(resolve('output')),
+              ...(live === '' ? [] : ['"SetLive" ' + quoted(live)]),
+              '"Depots" {',
+              ...written,
+              '}',
+              '}',
+              '',
+            ].join('\n'),
+          );
+          SCRIPT
+          node prepare.mjs
+      - name: Install steamcmd
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lib32gcc-s1
+          mkdir -p steamcmd
+          curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C steamcmd
+      - id: steam
+        name: Upload the build
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          CONFIG: ${{ secrets.STEAM_CONFIG_VDF_BASE64 }}
+        run: |
+          # Where steamcmd looks depends on whether it finds a Steam of its own, so both places get it.
+          for home in "$HOME/Steam" "$HOME/.local/share/Steam"; do
+            mkdir -p "$home/config"
+            printf '%s' "$CONFIG" | base64 --decode > "$home/config/config.vdf"
+          done
+          trap 'rm -f "$HOME/Steam/config/config.vdf" "$HOME/.local/share/Steam/config/config.vdf"' EXIT
+          ./steamcmd/steamcmd.sh +login "$STEAM_USERNAME" +run_app_build "$PWD/app_build.vdf" +quit | tee steam.log
+          build="$(grep -oE 'BuildID [0-9]+' steam.log | tail -n 1 | grep -oE '[0-9]+' || true)"
+          if [ -z "$build" ]; then
+            echo "::error::Steam did not say which build it made, so it most likely made none. The log above has its words."
+            exit 1
+          fi
+          echo "build_id=$build" >> "$GITHUB_OUTPUT"
+          echo "$build" > build-id.txt
+      # Its name is how this system learns the build: a run's outputs cannot be read from outside.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eywaria-output build_id=${{ steps.steam.outputs.build_id }}
+          path: build-id.txt
+          if-no-files-found: error
+          retention-days: 90

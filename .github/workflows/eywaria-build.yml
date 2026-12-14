@@ -1,0 +1,599 @@
+# Managed by Eywaria, which replaces this file when the app changes. Edits here are lost.
+#
+# Builds the files a person installs from one commit, and keeps them in a draft release. It runs only
+# when it is asked to, never on a push or a schedule, and only for the platforms asked for: a Windows
+# minute costs twice a Linux one, and a macOS minute ten times.
+#
+# The files carry the version of the release being built. App stores order by the build number.
+name: Eywaria build
+run-name: Eywaria build ${{ inputs.version }} (${{ inputs.deployment }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: "The deployment this run belongs to"
+        required: true
+        type: string
+      version:
+        description: "The version the files carry, like 1.4.0"
+        required: true
+        type: string
+      sha:
+        description: "The commit to build"
+        required: true
+        type: string
+      build_number:
+        description: "The build number app stores order by, higher every time"
+        required: true
+        type: string
+      release:
+        description: "draft keeps the files for this system alone; public publishes them for anyone to download"
+        required: false
+        type: string
+      platforms:
+        description: "What to build, separated by commas. Empty builds everything the app has"
+        required: false
+        type: string
+      app:
+        description: "The app whose files to build, by its id. Empty builds every app the repository has"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: ${{ inputs.version }}
+  BUILD_NUMBER: ${{ inputs.build_number }}
+
+jobs:
+  request:
+    name: Check the request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.read.outputs.platforms }}
+      steam: ${{ steps.read.outputs.steam }}
+      android_signing: ${{ steps.read.outputs.android_signing }}
+    steps:
+      - id: read
+        name: Read what was asked for
+        env:
+          SHA: ${{ inputs.sha }}
+          ASKED: ${{ inputs.platforms }}
+          AVAILABLE: windows,macos,linux
+          HAS_ANDROID_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_IOS_SIGNING: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
+          HAS_CONTAINER_TOKEN: ${{ secrets.CONTAINER_READ_TOKEN != '' }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::The version has to look like 1.4.0."; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::The build number has to be a whole number."; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-fA-F]{7,64}$ ]] || { echo "::error::The commit has to be a commit id."; exit 1; }
+          if [ "$HAS_CONTAINER_TOKEN" != true ]; then
+            echo "::error::This app builds inside eywaria/pandora. Its repository secret CONTAINER_READ_TOKEN is missing: prepare the repository from Eywaria again, which writes it, or add a token that can read the container and every repository it lists."
+            exit 1
+          fi
+          steam=false
+          wanted=
+          IFS=', ' read -ra asked <<< "$ASKED"
+          for each in "${asked[@]}"; do
+            if [ "$each" = steam ]; then steam=true; else wanted="$wanted $each"; fi
+          done
+          if [ -z "$wanted" ]; then wanted="${AVAILABLE//,/ }"; fi
+          platforms=,
+          for each in $wanted; do
+            if [[ ",$AVAILABLE," != *",$each,"* ]]; then
+              echo "::error::This app has no build for \"$each\". It has: $AVAILABLE."
+              exit 1
+            fi
+            platforms="$platforms$each,"
+          done
+          if [ "$platforms" = , ]; then
+            echo "::error::Nothing that was asked for can be built yet."
+            exit 1
+          fi
+          {
+            echo "platforms=$platforms"
+            echo "steam=$steam"
+            echo "android_signing=$HAS_ANDROID_SIGNING"
+          } >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Build for Windows
+    needs: request
+    if: ${{ contains(needs.request.outputs.platforms, ',windows,') }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      FILES: ${{ github.workspace }}/built-files
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: eywaria/pandora
+          token: ${{ secrets.CONTAINER_READ_TOKEN }}
+          path: container
+          persist-credentials: false
+      - name: Find the app's place in the container
+        working-directory: container
+        run: |
+          node -e 'const [owner, name] = process.argv[1].toLowerCase().split("/"); const member = require("./repos.json").repositories.find((each) => each.url.toLowerCase().replace(/\.git$/, "").endsWith("/" + owner + "/" + name)); const place = member ? member.path : "eywarians/" + name; console.log("EYWARIA_APP=container/" + place); console.log("EYWARIA_MEMBER=" + place); console.log("EYWARIA_KEEP=" + (member ? "--keep " + place : ""));' "$GITHUB_REPOSITORY" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          path: ${{ env.EYWARIA_APP }}
+          persist-credentials: false
+      - name: Fetch the rest of the container
+        working-directory: container
+        env:
+          TOKEN: ${{ secrets.CONTAINER_READ_TOKEN }}
+        run: |
+          git config --global core.longpaths true
+          git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
+          node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: container/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      # Only the app and the workspace packages it links, with their own dependencies: the container holds every
+      # product, and this run builds one. The braces make the directory a selector the trailing dots extend, and /**
+      # takes every package under it: {./dir} alone is the one package at that folder (measured 2026-12-14: 1 of
+      # investment-desk's 11), which left a generated eywarian's own packages and the libraries they link uninstalled.
+      - name: Install
+        working-directory: container
+        run: |
+          if ! pnpm install --frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."; then
+            echo "::warning::The lockfile does not list this app or disagrees with a member's package.json, so this installs without it."
+            node scripts/ci.cjs drop-absent-links
+            pnpm install --no-frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."
+          fi
+      # The token is in git's settings until here. What runs from now on is the app's own build.
+      - name: Put the container token away
+        run: |
+          git config --global --name-only --get-regexp '^url\..*\.insteadof$' | while read -r key; do
+            git config --global --unset-all "$key"
+          done
+      - name: Type declarations of the workspace libraries
+        working-directory: container
+        run: node scripts/ci.cjs declarations --for "$EYWARIA_MEMBER"
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target
+          key: eywaria-windows-${{ hashFiles('${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/Cargo.lock') }}
+      - name: Set the version
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        run: |
+          node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
+          # The cache can bring back an installer of an earlier version.
+          rm -rf src-tauri/target/release/bundle
+      - name: Build the installer
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        run: npx tauri build --bundles nsis
+      - name: Collect the installer
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          take windows nsis-exe "eywaria-tpl-tauri-$VERSION-windows-setup.exe" "$BUNDLE"/nsis/*.exe
+      - name: Pack the files Steam takes
+        if: ${{ needs.request.outputs.steam == 'true' }}
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+          UNPACKED: unpacked
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          7z x -y -o"$UNPACKED" "$BUNDLE"/nsis/*.exe
+          rm -rf "$UNPACKED/\$PLUGINSDIR" "$UNPACKED/uninstall.exe"
+          (cd "$UNPACKED" && 7z a -tzip -r "$GITHUB_WORKSPACE/steam.zip" .)
+          take windows steam-depot "eywaria-tpl-tauri-$VERSION-windows-steam.zip" "$GITHUB_WORKSPACE/steam.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-windows
+          path: built-files
+          if-no-files-found: error
+          # Only on its way to the last job, which keeps the files in a release.
+          retention-days: 1
+
+  macos:
+    name: Build for macOS
+    needs: request
+    if: ${{ contains(needs.request.outputs.platforms, ',macos,') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      FILES: ${{ github.workspace }}/built-files
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: eywaria/pandora
+          token: ${{ secrets.CONTAINER_READ_TOKEN }}
+          path: container
+          persist-credentials: false
+      - name: Find the app's place in the container
+        working-directory: container
+        run: |
+          node -e 'const [owner, name] = process.argv[1].toLowerCase().split("/"); const member = require("./repos.json").repositories.find((each) => each.url.toLowerCase().replace(/\.git$/, "").endsWith("/" + owner + "/" + name)); const place = member ? member.path : "eywarians/" + name; console.log("EYWARIA_APP=container/" + place); console.log("EYWARIA_MEMBER=" + place); console.log("EYWARIA_KEEP=" + (member ? "--keep " + place : ""));' "$GITHUB_REPOSITORY" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          path: ${{ env.EYWARIA_APP }}
+          persist-credentials: false
+      - name: Fetch the rest of the container
+        working-directory: container
+        env:
+          TOKEN: ${{ secrets.CONTAINER_READ_TOKEN }}
+        run: |
+          git config --global core.longpaths true
+          git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
+          node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: container/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      # Only the app and the workspace packages it links, with their own dependencies: the container holds every
+      # product, and this run builds one. The braces make the directory a selector the trailing dots extend, and /**
+      # takes every package under it: {./dir} alone is the one package at that folder (measured 2026-12-14: 1 of
+      # investment-desk's 11), which left a generated eywarian's own packages and the libraries they link uninstalled.
+      - name: Install
+        working-directory: container
+        run: |
+          if ! pnpm install --frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."; then
+            echo "::warning::The lockfile does not list this app or disagrees with a member's package.json, so this installs without it."
+            node scripts/ci.cjs drop-absent-links
+            pnpm install --no-frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."
+          fi
+      # The token is in git's settings until here. What runs from now on is the app's own build.
+      - name: Put the container token away
+        run: |
+          git config --global --name-only --get-regexp '^url\..*\.insteadof$' | while read -r key; do
+            git config --global --unset-all "$key"
+          done
+      - name: Type declarations of the workspace libraries
+        working-directory: container
+        run: node scripts/ci.cjs declarations --for "$EYWARIA_MEMBER"
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target
+          key: eywaria-macos-${{ hashFiles('${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/Cargo.lock') }}
+      - name: Set the version
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        run: |
+          node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
+          # The cache can bring back an installer of an earlier version.
+          rm -rf src-tauri/target/release/bundle
+      - name: Build the installer
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # A variable that is there and empty reads to Tauri as a broken certificate.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "$(printenv "$name")" ]; then unset "$name"; fi
+          done
+          if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+            echo "::warning::No APPLE_CERTIFICATE secret, so macOS warns before it opens this app."
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          npx tauri build --bundles app,dmg
+      - name: Collect the installer
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          take macos dmg "eywaria-tpl-tauri-$VERSION-macos-apple-silicon.dmg" "$BUNDLE"/dmg/*.dmg
+      - name: Pack the files Steam takes
+        if: ${{ needs.request.outputs.steam == 'true' }}
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+          UNPACKED: unpacked
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          ditto -c -k --keepParent "$BUNDLE"/macos/*.app "$GITHUB_WORKSPACE/steam.zip"
+          take macos steam-depot "eywaria-tpl-tauri-$VERSION-macos-steam.zip" "$GITHUB_WORKSPACE/steam.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-macos
+          path: built-files
+          if-no-files-found: error
+          # Only on its way to the last job, which keeps the files in a release.
+          retention-days: 1
+
+  linux:
+    name: Build for Linux
+    needs: request
+    if: ${{ contains(needs.request.outputs.platforms, ',linux,') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      FILES: ${{ github.workspace }}/built-files
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: eywaria/pandora
+          token: ${{ secrets.CONTAINER_READ_TOKEN }}
+          path: container
+          persist-credentials: false
+      - name: Find the app's place in the container
+        working-directory: container
+        run: |
+          node -e 'const [owner, name] = process.argv[1].toLowerCase().split("/"); const member = require("./repos.json").repositories.find((each) => each.url.toLowerCase().replace(/\.git$/, "").endsWith("/" + owner + "/" + name)); const place = member ? member.path : "eywarians/" + name; console.log("EYWARIA_APP=container/" + place); console.log("EYWARIA_MEMBER=" + place); console.log("EYWARIA_KEEP=" + (member ? "--keep " + place : ""));' "$GITHUB_REPOSITORY" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          path: ${{ env.EYWARIA_APP }}
+          persist-credentials: false
+      - name: Fetch the rest of the container
+        working-directory: container
+        env:
+          TOKEN: ${{ secrets.CONTAINER_READ_TOKEN }}
+        run: |
+          git config --global core.longpaths true
+          git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
+          node scripts/ci.cjs rebuild $EYWARIA_KEEP
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: container/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      # Only the app and the workspace packages it links, with their own dependencies: the container holds every
+      # product, and this run builds one. The braces make the directory a selector the trailing dots extend, and /**
+      # takes every package under it: {./dir} alone is the one package at that folder (measured 2026-12-14: 1 of
+      # investment-desk's 11), which left a generated eywarian's own packages and the libraries they link uninstalled.
+      - name: Install
+        working-directory: container
+        run: |
+          if ! pnpm install --frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."; then
+            echo "::warning::The lockfile does not list this app or disagrees with a member's package.json, so this installs without it."
+            node scripts/ci.cjs drop-absent-links
+            pnpm install --no-frozen-lockfile --filter "{./$EYWARIA_MEMBER/**}..."
+          fi
+      # The token is in git's settings until here. What runs from now on is the app's own build.
+      - name: Put the container token away
+        run: |
+          git config --global --name-only --get-regexp '^url\..*\.insteadof$' | while read -r key; do
+            git config --global --unset-all "$key"
+          done
+      - name: Type declarations of the workspace libraries
+        working-directory: container
+        run: node scripts/ci.cjs declarations --for "$EYWARIA_MEMBER"
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils file
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target
+          key: eywaria-linux-${{ hashFiles('${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/Cargo.lock') }}
+      - name: Set the version
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        run: |
+          node -e 'const fs = require("node:fs"); const file = "src-tauri/tauri.conf.json"; const conf = JSON.parse(fs.readFileSync(file, "utf8")); conf.version = process.env.VERSION; fs.writeFileSync(file, JSON.stringify(conf, null, 2));'
+          # The cache can bring back an installer of an earlier version.
+          rm -rf src-tauri/target/release/bundle
+      - name: Build the installer
+        working-directory: ${{ env.EYWARIA_APP }}/packages/desktop
+        run: npx tauri build --bundles deb,appimage
+      - name: Collect the installer
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          take linux appimage "eywaria-tpl-tauri-$VERSION-linux.AppImage" "$BUNDLE"/appimage/*.AppImage
+          take linux deb "eywaria-tpl-tauri-$VERSION-linux.deb" "$BUNDLE"/deb/*.deb
+      - name: Pack the files Steam takes
+        if: ${{ needs.request.outputs.steam == 'true' }}
+        env:
+          BUNDLE: ${{ env.EYWARIA_APP }}/packages/desktop/src-tauri/target/release/bundle
+          UNPACKED: unpacked
+        run: |
+          take() {
+            if [ ! -f "$4" ]; then
+              echo "::error::The build left no $2 file for $1."
+              exit 1
+            fi
+            mkdir -p "$FILES/$1/$2"
+            cp "$4" "$FILES/$1/$2/$3"
+          }
+          cp "$BUNDLE"/appimage/*.AppImage "$GITHUB_WORKSPACE/app.AppImage"
+          chmod +x "$GITHUB_WORKSPACE/app.AppImage"
+          (cd "$GITHUB_WORKSPACE" && ./app.AppImage --appimage-extract > /dev/null)
+          (cd "$GITHUB_WORKSPACE/squashfs-root" && zip -qry "$GITHUB_WORKSPACE/steam.zip" .)
+          take linux steam-depot "eywaria-tpl-tauri-$VERSION-linux-steam.zip" "$GITHUB_WORKSPACE/steam.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-linux
+          path: built-files
+          if-no-files-found: error
+          # Only on its way to the last job, which keeps the files in a release.
+          retention-days: 1
+
+  publish:
+    name: Keep the files
+    needs: [request, windows, macos, linux]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: files-*
+          path: built-files
+          merge-multiple: true
+      - id: keep
+        name: Put the files into a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          RELEASE: ${{ inputs.release }}
+          FILES: built-files
+        run: |
+          cat > publish.mjs <<'SCRIPT'
+          import { createHash } from 'node:crypto';
+          import { createReadStream, existsSync, openAsBlob, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+          import { join, sep } from 'node:path';
+
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
+          const { GH_TOKEN, VERSION, BUILD_NUMBER, SHA, FILES, RELEASE } = process.env;
+          const open = RELEASE === 'public';
+
+          async function github(url, init = {}) {
+            const response = await fetch(url, {
+              ...init,
+              headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + GH_TOKEN, ...init.headers },
+            });
+            const text = await response.text();
+            if (!response.ok) throw new Error('GitHub answered ' + response.status + ': ' + text.slice(0, 300));
+            return text === '' ? undefined : JSON.parse(text);
+          }
+
+          async function sha256(file) {
+            const hash = createHash('sha256');
+            for await (const chunk of createReadStream(file)) hash.update(chunk);
+            return hash.digest('hex');
+          }
+
+          const files = readdirSync(FILES, { recursive: true })
+            .map((path) => join(FILES, path))
+            .filter((path) => statSync(path).isFile())
+            // A <file>.link beside a file is that file's link (an add-on's deployment page), never a file of its own.
+            .filter((path) => !path.endsWith('.link'))
+            .sort();
+          if (files.length === 0) throw new Error('The build left no files.');
+
+          const releases = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/releases';
+          const release = await github(releases, {
+            method: 'POST',
+            body: JSON.stringify({
+              tag_name: open ? 'v' + VERSION + '-' + GITHUB_RUN_ID : 'eywaria-build-' + GITHUB_RUN_ID + '-' + GITHUB_RUN_ATTEMPT,
+              target_commitish: SHA,
+              name: VERSION + ' (build ' + BUILD_NUMBER + ')',
+              body: open
+                ? 'Built by Eywaria from ' + SHA + '.'
+                : 'Files built by Eywaria from ' + SHA + '. Keep this as a draft: its files are read from here.',
+              draft: !open,
+              ...(open ? { make_latest: 'true' } : {}),
+            }),
+          });
+
+          async function upload(name, body) {
+            const address = release.upload_url.replace(/\{.*\}$/, '') + '?name=' + encodeURIComponent(name);
+            const asset = await github(address, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/octet-stream' },
+              body,
+            });
+            return asset;
+          }
+
+          async function kept(name, file) {
+            const asset = await upload(name, await openAsBlob(file));
+            // A published release's file is a link anyone can follow; a draft's is read through this system alone.
+            return open ? { asset: asset.id, url: asset.browser_download_url } : { asset: asset.id };
+          }
+
+          try {
+            const listed = [];
+            for (const file of files) {
+              const [platform, format, name] = file.split(sep).slice(-3);
+              listed.push({
+                name,
+                platform,
+                format,
+                sizeBytes: statSync(file).size,
+                sha256: await sha256(file),
+                ...(platform === 'android' || platform === 'ios' ? { ordinal: Number(BUILD_NUMBER) } : {}),
+                ...(await kept(name, file)),
+                ...(existsSync(file + '.link') ? { url: readFileSync(file + '.link', 'utf8').trim() } : {}),
+              });
+              console.log('Kept ' + name);
+            }
+            const manifest = JSON.stringify({ version: VERSION, sha: SHA, files: listed }, null, 2);
+            const { id } = await upload('eywaria-manifest.json', manifest);
+            writeFileSync('eywaria-manifest.json', manifest);
+            writeFileSync(process.env.GITHUB_OUTPUT, 'manifest=' + id + '\n', { flag: 'a' });
+          } catch (error) {
+            // Half a release would look like a whole one.
+            await github(releases + '/' + release.id, { method: 'DELETE' });
+            throw error;
+          }
+          SCRIPT
+          node publish.mjs
+      # Its name is how this system finds the list: a run's outputs cannot be read from outside.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eywaria-output manifest=${{ steps.keep.outputs.manifest }}
+          path: eywaria-manifest.json
+          if-no-files-found: error
+          retention-days: 90
