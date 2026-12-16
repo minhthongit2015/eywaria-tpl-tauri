@@ -19,6 +19,10 @@ on:
         description: "The version the files carry, like 1.4.0"
         required: true
         type: string
+      release_id:
+        description: "The release the files are built for, written into the release marker a site publishes"
+        required: false
+        type: string
       sha:
         description: "The commit to build"
         required: true
@@ -79,12 +83,9 @@ jobs:
           git config --global core.longpaths true
           git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"
           node scripts/ci.cjs rebuild $EYWARIA_KEEP
-      # On Windows the standalone pnpm is an executable (pnpm.exe), which a script's execFileSync("pnpm") finds; the
-      # npm-installed one is pnpm.cmd, which only a shell finds (spawnSync pnpm ENOENT in drop-absent-links, run 49276373695).
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: container/package.json
-          standalone: ${{ runner.os == 'Windows' }}
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -124,6 +125,16 @@ jobs:
       - name: Build
         working-directory: ${{ env.EYWARIA_APP }}/packages/web
         run: pnpm build
+      - name: The release marker, for the checks that read it at the address
+        env:
+          OUT: ${{ github.workspace }}/${{ env.EYWARIA_APP }}/packages/web/dist
+          RELEASE: ${{ inputs.release_id }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.sha || github.sha }}
+        run: |
+          mkdir -p "$OUT/$(dirname ".well-known/eywaria-release.json")"
+          node -e 'process.stdout.write(JSON.stringify({ release: process.env.RELEASE || null, version: process.env.VERSION || null, commit: process.env.COMMIT }) + "\n")' > "$OUT/.well-known/eywaria-release.json"
+          echo "::notice::Release marker: $(cat "$OUT/.well-known/eywaria-release.json")"
       - name: Publish to eywaria-site
         id: publish
         env:
